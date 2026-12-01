@@ -4,13 +4,15 @@ from neo4j import GraphDatabase
 from .core import db, query
 from . import taxonomy
 
+GRAPH_DATABASE = os.getenv('NEO4J_DATABASE', 'neo4j')
+
 driver=GraphDatabase.driver(os.getenv('NEO4J_URI','bolt://127.0.0.1:7687'),
     auth=(os.getenv('NEO4J_USER','neo4j'),os.getenv('NEO4J_PASSWORD','')),connection_timeout=3,
     connection_acquisition_timeout=3,max_transaction_retry_time=2)
 
 def constraints():
     for label,field in [('Person','id'),('Zip','code'),('Neighborhood','key'),('Occupation','name'),('Language','name'),('Culture','name'),('Country','name'),('Expertise','name'),('Interest','name')]:
-        driver.execute_query(f'CREATE CONSTRAINT IF NOT EXISTS FOR (n:{label}) REQUIRE n.{field} IS UNIQUE',database_='neo4j')
+        driver.execute_query(f'CREATE CONSTRAINT IF NOT EXISTS FOR (n:{label}) REQUIRE n.{field} IS UNIQUE',database_=GRAPH_DATABASE)
 
 def sync_batch(limit=50, budget_seconds=90):
     deadline=time.monotonic()+budget_seconds
@@ -51,7 +53,7 @@ def sync_batch(limit=50, budget_seconds=90):
                     # A need and an offered skill share one concept so matching is a direct path.
                     tx.run('''MATCH (p:Person {id:$id})-[:NEEDS_HELP_WITH]->(t:Expertise)
                         SET t:Need''',id=mid).consume()
-                with driver.session(database='neo4j') as session:
+                with driver.session(database=GRAPH_DATABASE) as session:
                     session.execute_write(update)
                 conn.execute('DELETE FROM graph_outbox WHERE member_id=%s AND version=%s',(mid,job['version']))
                 processed+=1
@@ -75,12 +77,12 @@ def graph_candidates(ids, me):
         RETURN p.id AS id,help,languages,interests,mutual_help,
             count(CASE WHEN occupation.name=$occupation THEN 1 END) AS occupation''',
         ids=ids,needs=sorted(taxonomy.skills(me['needs'])),languages=me['languages'],interests=me['interests'],
-        expertise=sorted(taxonomy.skills(me['expertise'])),occupation=taxonomy.occupation(me['occupation']),database_='neo4j')
+        expertise=sorted(taxonomy.skills(me['expertise'])),occupation=taxonomy.occupation(me['occupation']),database_=GRAPH_DATABASE)
     return {r['id']:{key:r[key] for key in ('help','languages','interests','mutual_help','occupation')} for r in result.records}
 
 def rebuild():
     # Only deletes this application's Person nodes, not arbitrary graph data.
-    driver.execute_query('MATCH (p:Person) DETACH DELETE p',database_='neo4j')
+    driver.execute_query('MATCH (p:Person) DETACH DELETE p',database_=GRAPH_DATABASE)
     with db() as conn:
         conn.execute('''INSERT INTO graph_outbox(member_id) SELECT id FROM members
             ON CONFLICT(member_id) DO UPDATE SET version=graph_outbox.version+1,attempts=0,available_at=now()''')
