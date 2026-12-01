@@ -3,4 +3,4 @@ type = "http"
 url = "https://mcp.neon.tech/mcp"
 
 [mcp_servers.neo4j]
-url = "https://6accb1e4.mcp-instances.neo4j.io
+url = "https://6accb1e4.mcp-instances.neo4j.io"
