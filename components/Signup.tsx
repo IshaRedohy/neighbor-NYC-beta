@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState, type FormEvent } from "react";
+import AuthOptions from "@/components/AuthOptions";
 import { api, post, title } from "@/lib/client";
 const fields = [
   "name",
@@ -26,11 +27,15 @@ export default function Signup() {
   const [application, setApplication] = useState<any>(null),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
+  const [needsVerification, setNeedsVerification] = useState(false);
   const [form, setForm] = useState<Record<string, string>>({});
   useEffect(() => {
     api("/application")
       .then(setApplication)
-      .catch((e) => setError(e.message));
+      .catch((e) => {
+        if (e.status === 401) setNeedsVerification(true);
+        else setError(e.message);
+      });
   }, []);
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -66,9 +71,11 @@ export default function Signup() {
           </p>
         )}
         {!application ? (
-          <a className="button primary" href="/api/auth/cognito">
-            Verify with Google or an email code
-          </a>
+          needsVerification && (
+            <div className="landing-actions">
+              <AuthOptions />
+            </div>
+          )
         ) : (
           <>
             <p>Verified email: {application.email}</p>
