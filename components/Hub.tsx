@@ -36,6 +36,7 @@ import {
 import { api, post, initials, title } from "@/lib/client";
 import type { Member, Profile } from "@/lib/types";
 
+import AuthOptions from "@/components/AuthOptions";
 import LinkLogin from "@/components/LinkLogin";
 import Inbox from "@/components/Inbox";
 import Community from "@/components/Community";
@@ -253,7 +254,11 @@ export default function Hub() {
         ) : path === "/admin" && me.role === "admin" ? (
           <Admin />
         ) : (
-          <Discover me={me} formUrl={config.formUrl} />
+          <Discover
+            me={me}
+            signupAvailable={Boolean(config.nativeSignup)}
+            formUrl={config.formUrl}
+          />
         )}
       </main>
       {communityProfile && (
@@ -289,6 +294,7 @@ function Landing({
   onLogin: () => Promise<void>;
   initialError: string;
 }) {
+  const signingIn = usePathname().replace(/\/$/, "") === "/login";
   const [accessState, setAccessState] = useState("");
   const [error, setError] = useState(initialError),
     [busy, setBusy] = useState(false);
@@ -328,33 +334,46 @@ function Landing({
           <span className="green-dot" /> FIVE BOROUGHS. COUNTLESS CONNECTIONS.
         </div>
         <h1>
-          Your people.
-          <br />A little <em>closer.</em>
+          {signingIn ? (
+            "Log in to Neighbor"
+          ) : (
+            <>
+              Your people.
+              <br />A little <em>closer.</em>
+            </>
+          )}
         </h1>
         <p className="landing-description">
           A familiar language. A shared experience. A helping hand around the
           corner. Find the New Yorkers who make this city feel like home.
         </p>
         <div className="landing-actions">
-          <a
-            className="button primary"
-            href={
-              config.nativeSignup ? "/api/auth/cognito" : "/api/auth/google"
-            }
-          >
-            {config.nativeSignup
-              ? "Google or email code"
-              : "Continue with Google"}{" "}
-            <ArrowRight size={18} />
-          </a>
-          {(config.nativeSignup || config.formUrl) && (
+          {config.nativeSignup ? (
+            signingIn ? (
+              <AuthOptions />
+            ) : (
+              <>
+                <Link className="button primary" href="/signup">
+                  Sign up
+                </Link>
+                <Link className="button secondary" href="/login">
+                  Log in
+                </Link>
+              </>
+            )
+          ) : config.google ? (
+            <a className="button primary" href="/api/auth/google">
+              Continue with Google <ArrowRight size={18} />
+            </a>
+          ) : null}
+          {!config.nativeSignup && config.formUrl && (
             <a
               className="button secondary"
-              href={config.nativeSignup ? "/signup" : config.formUrl!}
+              href={config.formUrl}
               target="_blank"
               rel="noreferrer"
             >
-              Join the community <ArrowUpRight size={18} />
+              Join the community <ArrowUpRight size={16} />
             </a>
           )}
         </div>
@@ -392,10 +411,6 @@ function Landing({
           </section>
         )}
         <ErrorNote error={error} />
-        <p className="quiet">
-          Submit the form → host imports and approves → receive your invitation
-          → sign in with that Google account.
-        </p>
         <div className="landing-values">
           <span>
             <ShieldCheck /> Members, not strangers
@@ -466,7 +481,15 @@ function Cityscape() {
   );
 }
 
-function Discover({ me, formUrl }: { me: Member; formUrl: string | null }) {
+function Discover({
+  me,
+  signupAvailable,
+  formUrl,
+}: {
+  me: Member;
+  signupAvailable: boolean;
+  formUrl: string | null;
+}) {
   const [mode, setMode] = useState("recommended"),
     [zip, setZip] = useState(""),
     [neighborhood, setNeighborhood] = useState(""),
@@ -924,13 +947,17 @@ function Discover({ me, formUrl }: { me: Member; formUrl: string | null }) {
             <p>
               Help your circle grow. Invite a friend who has something to share.
             </p>
-            {formUrl ? (
+            {signupAvailable ? (
+              <Link href="/signup">
+                Go to signup <ArrowUpRight size={16} />
+              </Link>
+            ) : formUrl ? (
               <a href={formUrl} target="_blank" rel="noreferrer">
                 Share the community form <ArrowUpRight size={16} />
               </a>
             ) : (
               <span className="quiet">
-                Your host will share the invitation form.
+                Ask your host about joining Neighbor.
               </span>
             )}
           </section>

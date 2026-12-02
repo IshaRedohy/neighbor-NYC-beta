@@ -46,7 +46,7 @@ def applicant(request):
     return row
 
 
-def start(request, link=False):
+def start(request, link=False, provider=None):
     cfg = settings()
     state, nonce, verifier = (secrets.token_urlsafe(32) for _ in range(3))
     pending = {'state': state, 'nonce': nonce, 'verifier': verifier, 'exp': int(time.time())+600}
@@ -55,20 +55,23 @@ def start(request, link=False):
         pending.update({'member': str(me['id']), 'session': digest(request.cookies['neighbor_session'])})
     with db() as conn:
         conn.execute("INSERT INTO oauth_attempts(state_hash,expires_at) VALUES(%s,now()+interval '10 minutes')", (digest(state),))
-    response = RedirectResponse(cfg['COGNITO_DOMAIN']+'/oauth2/authorize?'+urlencode({
+    params = {
         'client_id': cfg['COGNITO_CLIENT_ID'], 'redirect_uri': APP_URL+'/api/auth/cognito/callback',
         'response_type': 'code', 'scope': 'openid email', 'state': state, 'nonce': nonce,
         'code_challenge_method': 'S256',
         'code_challenge': base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip('='),
-        'prompt': 'login'}), status_code=303)
+        'prompt': 'select_account' if provider == 'google' else 'login'}
+    if provider:
+        params['identity_provider'] = {'google': 'Google', 'email': 'COGNITO'}[provider]
+    response = RedirectResponse(cfg['COGNITO_DOMAIN']+'/oauth2/authorize?'+urlencode(params), status_code=303)
     response.set_cookie('neighbor_cognito', jwt.encode(pending, cfg['SESSION_SECRET'], algorithm='HS256'),
                         max_age=600, httponly=True, secure=PRODUCTION, samesite='lax', path='/')
     return response
 
 
 @router.get('/auth/cognito')
-def login(request: Request):
-    return start(request)
+def login(request: Request, provider: Literal["google", "email"] | None = None):
+    return start(request, provider=provider)
 
 
 @router.post('/auth/cognito/link')
